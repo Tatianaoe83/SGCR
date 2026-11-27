@@ -38,20 +38,6 @@ class WordDocumentSearchService
         }
 
         try {
-            // 1. Búsqueda con Scout (preferida)
-            $scoutResults = $this->searchWithScout($query, $options);
-            
-            if ($scoutResults->isNotEmpty()) {
-                $results = $this->processResults($scoutResults, $query, $options);
-                $this->cacheResults($query, $results, $options);
-                return $this->formatResponse($results, 'scout', $startTime);
-            }
-        } catch (\Exception $e) {
-            Log::warning('Scout search failed: ' . $e->getMessage());
-        }
-
-        try {
-            // 2. Búsqueda manual como fallback
             $manualResults = $this->searchManually($query, $options);
             $results = $this->processResults($manualResults, $query, $options);
             $this->cacheResults($query, $results, $options);
@@ -60,16 +46,6 @@ class WordDocumentSearchService
             Log::error('Manual search failed: ' . $e->getMessage());
             return $this->formatResponse(collect(), 'error', $startTime, $e->getMessage());
         }
-    }
-
-    /**
-     * Búsqueda usando Scout
-     */
-    private function searchWithScout($query, $options)
-    {
-        return WordDocument::search($query)
-            ->take($options['limit'] * 2) // Buscar más para filtrar después
-            ->get();
     }
 
     /**
@@ -228,14 +204,7 @@ class WordDocumentSearchService
         $totalDocuments = WordDocument::whereNotNull('contenido_texto')
             ->where('contenido_texto', '!=', '')
             ->count();
-        $totalIndexed = 0;
-        
-        try {
-            // Intentar obtener estadísticas de Scout si está disponible
-            $totalIndexed = WordDocument::search('*')->count();
-        } catch (\Exception $e) {
-            $totalIndexed = $totalDocuments; // Fallback
-        }
+        $totalIndexed = $totalDocuments;
 
         return [
             'total_documents' => $totalDocuments,

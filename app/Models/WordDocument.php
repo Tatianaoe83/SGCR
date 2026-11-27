@@ -4,12 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Laravel\Scout\Searchable;
 use Illuminate\Support\Str;
 
 class WordDocument extends Model
 {
-    use HasFactory, Searchable;
+    use HasFactory;
 
     protected $table = 'word_documents';
 
@@ -36,39 +35,9 @@ class WordDocument extends Model
         return $this->hasMany(DocumentChunk::class, 'word_document_id');
     }
 
-    /**
-     * Scout: Indexar todos los documentos que tengan contenido
-     */
     public function shouldBeSearchable()
     {
         return !empty($this->contenido_texto);
-    }
-
-    /**
-     * Scout: Configurar datos para indexación en Algolia
-     */
-    public function toSearchableArray()
-    {
-        // Limitar contenido para no exceder el límite de 10KB de Algolia
-        $content = $this->getNormalizedContent();
-        $maxContentLength = 8000; // Dejar espacio para otros campos
-
-        if (strlen($content) > $maxContentLength) {
-            $content = substr($content, 0, $maxContentLength) . '...';
-        }
-
-        return [
-            'id' => $this->id,
-            'title' => 'Documento ' . $this->id,
-            'content' => $content,
-            'keywords' => array_slice($this->extractKeywords(), 0, 10), // Máximo 10 keywords
-            'content_length' => strlen($this->contenido_texto ?? ''),
-            'created_at' => $this->created_at->timestamp,
-            'updated_at' => $this->updated_at->timestamp,
-            // Campos adicionales para Algolia
-            'objectID' => $this->id, // Requerido por Algolia
-            '_tags' => ['documento', 'word'], // Para filtrado
-        ];
     }
 
     /**
@@ -231,100 +200,11 @@ class WordDocument extends Model
     }
 
     /**
-     * Configurar el nombre del índice en Algolia
-     */
-    public function searchableAs()
-    {
-        return 'word_documents_index';
-    }
-
-    /**
-     * Configurar qué campos usar para búsqueda en Algolia
-     */
-    public function getScoutKey()
-    {
-        return $this->id;
-    }
-
-    /**
-     * Obtener el valor de la clave Scout
-     */
-    public function getScoutKeyName()
-    {
-        return 'id';
-    }
-    /**
      * Obtener atributo title para el chatbot
      */
     public function getTitleAttribute()
     {
         return 'Documento ' . $this->id;
-    }
-
-    /**
-     * Observer para auto-indexación
-     */
-    protected static function boot()
-    {
-        parent::boot();
-
-        // Auto-indexar cuando se actualiza el contenido
-        static::updated(function ($wordDocument) {
-            $original = $wordDocument->getOriginal();
-
-            // Si cambió el contenido, actualizar en el índice
-            if ($original['contenido_texto'] !== $wordDocument->contenido_texto) {
-                if (!empty($wordDocument->contenido_texto)) {
-                    $wordDocument->searchable();
-                } else {
-                    $wordDocument->unsearchable();
-                }
-            }
-        });
-
-        // Remover del índice al eliminar el registro
-        static::deleting(function ($wordDocument) {
-            $wordDocument->unsearchable();
-        });
-    }
-
-    /**
-     * Buscar documentos con scoring avanzado
-     */
-    public static function searchWithAdvancedScoring($query, $limit = 10)
-    {
-        try {
-            // Usar Scout si está disponible
-            $scoutResults = static::search($query)->take($limit * 3)->get();
-
-            if ($scoutResults->isNotEmpty()) {
-                $scoutResults->load('elemento');
-
-                $filteredResults = $scoutResults->filter(function ($doc) {
-                    return $doc->elemento && (int) $doc->elemento->tipo_elemento_id === 2;
-                });
-
-                if ($filteredResults->isNotEmpty()) {
-                    return $filteredResults
-                        ->map(function ($doc) use ($query) {
-                            return [
-                                'document' => $doc,
-                                'score' => $doc->calculateRelevanceScore($query),
-                                'matched_chunks' => $doc->findMatchedChunks($query)
-                            ];
-                        })
-                        ->sortByDesc('score')
-                        ->values()
-                        ->take($limit)
-                        ->values();
-                }
-            }
-        } catch (\Exception $e) {
-            \Log::warning('Scout search failed, using fallback: ' . $e->getMessage());
-        }
-
-        // Fallback: búsqueda manual
-        return static::manualSearch($query, $limit);
     }
 
     /**
