@@ -29,6 +29,7 @@ class EnviarCorreoRecordatorioFirma implements ShouldQueue
 
         // Obtener firmas pendientes activas que necesitan recordatorio
         $firmasPendientes = Firmas::with('empleado', 'elemento')
+            ->whereHas('elemento')
             ->where('estatus', 'Pendiente')
             ->where('is_active', true)
             ->where(function ($q) {

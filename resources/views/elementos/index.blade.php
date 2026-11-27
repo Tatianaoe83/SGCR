@@ -312,6 +312,28 @@
             // Esperar a que DataTables esté disponible y luego inicializar
             waitForDataTables(initializeTable);
         })();
+
+        document.body.addEventListener('submit', function(e) {
+            const form = e.target;
+            if (!form.classList.contains('form-eliminar-elemento')) return;
+
+            e.preventDefault();
+
+            Swal.fire({
+                title: '¿Eliminar elemento?',
+                text: 'Esta acción no se puede deshacer',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Sí',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#dc2626',
+                cancelButtonColor: '#6b7280',
+            }).then(result => {
+                if (result.isConfirmed) {
+                    form.submit();
+                }
+            });
+        });
     </script>
     @endpush
 

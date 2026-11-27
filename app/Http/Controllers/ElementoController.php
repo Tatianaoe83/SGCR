@@ -72,9 +72,10 @@ class ElementoController extends Controller
         $this->middleware('permission:elementos.edit')->only([
             'edit',
             'update',
-            'destroy',
             'reiniciarFlujoFirmas',
         ]);
+
+        $this->middleware('permission:elementos.delete')->only(['destroy']);
     }
 
     /**
@@ -189,6 +190,26 @@ class ElementoController extends Controller
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                             </svg>
                         </a>';
+                    }
+
+                    if ($user && $user->can('elementos.delete')) {
+                        $html .= '
+                        <form method="POST"
+                            action="' . route('elementos.destroy', $elementoId) . '"
+                            class="form-eliminar-elemento inline-block">
+                            ' . csrf_field() . method_field('DELETE') . '
+                            <button type="submit"
+                                    class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-red-600 hover:bg-red-700 text-white"
+                                    title="Eliminar">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862
+                                            a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6
+                                            m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                                    </path>
+                                </svg>
+                            </button>
+                        </form>';
                     }
 
                     $html .= '</div>';
@@ -1315,7 +1336,21 @@ class ElementoController extends Controller
             Storage::disk('public')->delete($elemento->archivo_agradecimiento);
         }
 
-        $elemento->delete();
+        // Sin llaves foráneas hacia elementos: los dependientes se borran a mano para no dejar huérfanos.
+        DB::transaction(function () use ($elemento) {
+            $id = $elemento->id_elemento;
+
+            $docIds = WordDocument::where('elemento_id', $id)->pluck('id');
+            DocumentChunk::whereIn('word_document_id', $docIds)->delete();
+            WordDocument::whereIn('id', $docIds)->delete();
+            Firmas::where('elemento_id', $id)->delete();
+            Relaciones::withTrashed()->where('elementoID', $id)->forceDelete();
+            ControlCambio::withTrashed()->where('id_elemento', $id)->forceDelete();
+            DB::table('notificaciones_leidas')->where('elemento_id', $id)->delete();
+            DB::table('propuestas_mejora')->where('id_elemento', $id)->delete();
+
+            $elemento->delete();
+        });
 
         return redirect()->route('elementos.index')
             ->with('success', 'Elemento eliminado exitosamente.');
@@ -1438,7 +1473,7 @@ class ElementoController extends Controller
             ->where('elemento_id', $elementoId)
             ->first();
 
-        if (!$firma) {
+        if (!$firma || !$firma->elemento) {
             return response()->view('pages.utility.404', [
                 'mensaje' => 'No se encontró la firma solicitada.',
             ], 404);
@@ -1549,6 +1584,7 @@ class ElementoController extends Controller
             ) {
                 $firma = Firmas::with('elemento:id_elemento,status,archivo_es_formato,tipo_elemento_id,version_elemento,folio_elemento,nombre_elemento,archivo_markdown,archivo_firmado')
                     ->where('id', $firmaId)
+                    ->whereHas('elemento')
                     ->lockForUpdate()
                     ->firstOrFail();
 

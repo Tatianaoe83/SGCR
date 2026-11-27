@@ -20,6 +20,7 @@ class ChunkSearchService
 
         return DocumentChunk::query()
             ->select('*')
+            ->whereHas('wordDocument.elemento')
             // Si la palabra está en el TÍTULO vale más (3 puntos) que en el contenido (1 punto)
             ->selectRaw("
                 (CASE WHEN UPPER(section_title) LIKE ? THEN 3 ELSE 0 END + 

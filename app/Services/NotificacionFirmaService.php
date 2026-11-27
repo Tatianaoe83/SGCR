@@ -25,6 +25,7 @@ class NotificacionFirmaService
         }
 
         return Firmas::whereIn('empleado_id', $empleadoIds)
+            ->whereHas('elemento')
             ->where('estatus', 'Pendiente')
             ->where('is_active', true)
             ->with(['elemento', 'elemento.tipoElemento'])
