@@ -2386,7 +2386,8 @@
                     body: JSON.stringify({
                         nombre_elemento: nombre,
                         folio_elemento: folio,
-                        version_elemento: version
+                        version_elemento: version,
+                        tipo_elemento_id: document.getElementById('tipo_elemento_id')?.value
                     })
                 });
 

@@ -294,25 +294,9 @@ class ElementoController extends Controller
 
         $data = $this->prepareElementoData($request);
 
-        if (!empty($data['nombre_elemento']) && !empty($data['folio_elemento'])) {
-            $elementoExistente = Elemento::where('nombre_elemento', $data['nombre_elemento'])
-                ->where('folio_elemento', $data['folio_elemento'])
-                ->where('active', true)
-                ->first();
-
-            if ($elementoExistente) {
-                $versionNueva = (float) ($data['version_elemento'] ?? 0);
-                $versionExistente = (float) $elementoExistente->version_elemento;
-
-                if ($versionNueva <= $versionExistente) {
-                    return redirect()
-                        ->back()
-                        ->withInput()
-                        ->withErrors([
-                            'version_elemento' => "Ya existe un elemento activo con el folio '{$data['folio_elemento']}' y versión {$versionExistente}. La nueva versión debe ser mayor a {$versionExistente}."
-                        ]);
-                }
-            }
+        $conflicto = $this->conflictoNombreFolio($data['nombre_elemento'] ?? null, $data['folio_elemento'] ?? null, $data['version_elemento'] ?? 0, $data['tipo_elemento_id'] ?? null);
+        if ($conflicto) {
+            return redirect()->back()->withInput()->withErrors($conflicto);
         }
 
         $data['active'] = true;
@@ -704,52 +688,67 @@ class ElementoController extends Controller
      */
     public function validarDuplicado(Request $request): JsonResponse
     {
-        $nombre = $request->input('nombre_elemento');
-        $folio = $request->input('folio_elemento');
-        $version = $request->input('version_elemento');
+        $conflicto = $this->conflictoNombreFolio(
+            $request->input('nombre_elemento'),
+            $request->input('folio_elemento'),
+            $request->input('version_elemento'),
+            $request->input('tipo_elemento_id')
+        );
 
-        if (empty($nombre) || empty($folio)) {
-            return response()->json([
-                'existe' => false,
-                'es_version_valida' => true,
-                'message' => 'Datos incompletos'
-            ]);
-        }
-
-        // Buscar elemento con mismo nombre y folio
-        $elementoExistente = Elemento::where('nombre_elemento', $nombre)
-            ->where('folio_elemento', $folio)
-            ->orderBy('version_elemento', 'desc')
-            ->first();
-
-        if (!$elementoExistente) {
-            return response()->json([
-                'existe' => false,
-                'es_version_valida' => true,
-                'message' => 'No existe elemento previo con este nombre y folio'
-            ]);
-        }
-
-        $versionExistente = (float) $elementoExistente->version_elemento;
-        $versionNueva = (float) $version;
-
-        // Si la versión es igual o menor
-        if ($versionNueva <= $versionExistente) {
-            return response()->json([
-                'existe' => true,
-                'es_version_valida' => false,
-                'version_existente' => $versionExistente,
-                'message' => "Ya existe un elemento con este nombre, folio y versión {$versionExistente}. La nueva versión debe ser mayor a {$versionExistente}"
-            ]);
-        }
-
-        // Versión es válida (mayor a la existente)
         return response()->json([
-            'existe' => true,
-            'es_version_valida' => true,
-            'version_existente' => $versionExistente,
-            'message' => "Se creará una nueva versión ({$versionNueva}) del elemento existente (versión {$versionExistente})"
+            'existe' => (bool) $conflicto,
+            'es_version_valida' => !$conflicto,
+            'message' => $conflicto ? reset($conflicto) : 'Sin conflictos de nombre o folio'
         ]);
+    }
+
+    /**
+     * Nombre y folio identifican juntos a un solo elemento (en todos los tipos):
+     * ninguno puede repetirse en otro elemento, y la misma pareja solo se permite como versión mayor del mismo tipo.
+     * Devuelve [campo => mensaje] si hay conflicto, o null.
+     */
+    private function conflictoNombreFolio(?string $nombre, ?string $folio, $version, $tipoId, ?int $excluirId = null): ?array
+    {
+        $nombre = trim((string) $nombre);
+        $folio = trim((string) $folio);
+        if ($nombre === '' && $folio === '') {
+            return null;
+        }
+
+        $norm = fn($v) => mb_strtolower(trim((string) $v));
+
+        $existentes = Elemento::where(function ($q) use ($nombre, $folio) {
+                if ($nombre !== '') $q->orWhere('nombre_elemento', $nombre);
+                if ($folio !== '') $q->orWhere('folio_elemento', $folio);
+            })
+            ->when($excluirId, fn($q) => $q->where('id_elemento', '!=', $excluirId))
+            ->with('tipoElemento:id_tipo_elemento,nombre')
+            ->get(['nombre_elemento', 'folio_elemento', 'version_elemento', 'tipo_elemento_id']);
+
+        $maxVersion = null;
+        foreach ($existentes as $e) {
+            $mismoNombre = $nombre !== '' && $norm($e->nombre_elemento) === $norm($nombre);
+            $mismoFolio = $folio !== '' && $norm($e->folio_elemento) === $norm($folio);
+
+            if ($mismoFolio && !$mismoNombre) {
+                return ['folio_elemento' => "El folio '{$folio}' ya está asignado al elemento '{$e->nombre_elemento}'."];
+            }
+            if ($mismoNombre && !$mismoFolio) {
+                return ['nombre_elemento' => "Ya existe un elemento con el nombre '{$nombre}' y folio '{$e->folio_elemento}'."];
+            }
+            // Misma pareja en otro tipo: no puede tomarse como versión nueva porque obsoletaría al otro elemento
+            if ((int) $e->tipo_elemento_id !== (int) $tipoId) {
+                $tipo = $e->tipoElemento->nombre ?? 'otro tipo';
+                return ['folio_elemento' => "El nombre '{$nombre}' y folio '{$folio}' ya pertenecen a un elemento de tipo '{$tipo}'."];
+            }
+            $maxVersion = max($maxVersion ?? 0, (float) $e->version_elemento);
+        }
+
+        if ($maxVersion !== null && (float) $version <= $maxVersion) {
+            return ['version_elemento' => "Ya existe el elemento '{$nombre}' con folio '{$folio}' en versión {$maxVersion}. La nueva versión debe ser mayor a {$maxVersion}."];
+        }
+
+        return null;
     }
 
     /**
@@ -1138,6 +1137,20 @@ class ElementoController extends Controller
         $request->validate($rules);
 
         $data = $this->prepareElementoData($request);
+
+        $folioNuevo = $data['folio_elemento'] ?? $elemento->folio_elemento;
+        $nombreNuevo = $data['nombre_elemento'] ?? $elemento->nombre_elemento;
+        $versionNueva = $data['version_elemento'] ?? $elemento->version_elemento;
+        $tipoNuevo = $data['tipo_elemento_id'] ?? $elemento->tipo_elemento_id;
+        // Solo se valida si cambia nombre, folio, versión o tipo, para no bloquear la edición de registros previos
+        if ($nombreNuevo !== $elemento->nombre_elemento || $folioNuevo !== $elemento->folio_elemento
+            || (float) $versionNueva !== (float) $elemento->version_elemento || (int) $tipoNuevo !== (int) $elemento->tipo_elemento_id) {
+            $conflicto = $this->conflictoNombreFolio($nombreNuevo, $folioNuevo, $versionNueva, $tipoNuevo, $elemento->id_elemento);
+            if ($conflicto) {
+                return redirect()->back()->withInput()->withErrors($conflicto);
+            }
+        }
+
         $permitidos = $this->getAllowedFileExtensions();
 
         $oldGeneral = $elemento->archivo_es_formato;
@@ -1811,11 +1824,10 @@ class ElementoController extends Controller
                             }
 
                             // Marcar versiones anteriores como obsoletas y limpiar archivos
-                            if (!empty($elemento->nombre_elemento) && !empty($elemento->folio_elemento)) {
+                            if (!empty($elemento->folio_elemento)) {
                                 $versionActual = (float) $elemento->version_elemento;
 
-                                $elementosAntiguos = Elemento::where('nombre_elemento', $elemento->nombre_elemento)
-                                    ->where('folio_elemento', $elemento->folio_elemento)
+                                $elementosAntiguos = Elemento::where('folio_elemento', $elemento->folio_elemento)
                                     ->where('id_elemento', '!=', $elementoId)
                                     ->where('active', true)
                                     ->get();
