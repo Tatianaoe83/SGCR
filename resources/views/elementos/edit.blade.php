@@ -783,7 +783,8 @@
                                 <input type="text" name="" id="IdElemento" class="hidden" value="{{ $elementoID }}">
 
                                 <select name="elemento_padre_id" id="elemento_padre_id"
-                                    class="mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                    data-placeholder="Buscar elemento padre"
+                                    class="select-elemento mt-1 block w-full border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
                                     <option value="">Seleccionar elemento padre</option>
                                     @foreach($elementosPublicados as $publicado)
                                         <option value="{{ $publicado->id_elemento }}"
@@ -825,8 +826,8 @@
                                 <input type="text" id="IdElemento" class="hidden" value="{{ $elementoID }}">
 
                                 <select multiple name="elemento_relacionado_id[]" id="elemento_relacionado_id"
-                                    class="select2-multiple w-full block border-gray-300 rounded-md shadow-sm">
-                                    <option value="">Seleccionar elementos</option>
+                                    data-placeholder="Buscar elementos relacionados"
+                                    class="select-elemento w-full block border-gray-300 rounded-md shadow-sm">
                                     @foreach($elementosPublicados as $publicado)
                                         <option value="{{ $publicado->id_elemento }}"
                                             data-tipo="{{ $publicado->tipo_elemento_id }}" {{ in_array($publicado->id_elemento, (array) old('elemento_relacionado_id', $elementosRelacionados ?? [])) ? 'selected' : '' }}>
@@ -1364,6 +1365,7 @@
             $("select.select2, select.select2-multiple").each(function () {
                 ensureSelect2(this);
             });
+            $("select.select-elemento").each((_, el) => window.initSelectElemento(el));
         });
     </script>
 
@@ -1553,6 +1555,7 @@
                 const etiqueta = filtro.options[filtro.selectedIndex]?.text || "";
                 // Solo contamos las opciones válidas (las que tienen data-tipo)
                 const total = select.querySelectorAll("option[data-tipo]").length;
+                $(select).trigger("change.select2");
 
                 if (contador) {
                     contador.textContent = filtro.value ?

@@ -806,7 +806,7 @@
                                             <select
                                                 name="elemento_padre_id"
                                                 id="elemento_padre_id"
-                                                class="select2 block w-full border-blue-300 dark:border-blue-600 dark:bg-blue-800 dark:text-blue-200 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 transition-colors duration-200"
+                                                class="select-elemento block w-full border-blue-300 dark:border-blue-600 dark:bg-blue-800 dark:text-blue-200 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 transition-colors duration-200"
                                                 data-placeholder="Seleccionar elemento padre">
                                                 <option value="">Seleccionar elemento padre</option>
                                                 @foreach($elementosPublicados as $elemento)
@@ -898,7 +898,7 @@
                                                 name="elemento_relacionado_id[]"
                                                 id="elemento_relacionado_id"
                                                 multiple
-                                                class="select2-multiple block w-full border-green-300 dark:border-green-600 dark:bg-green-800 dark:text-green-200 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 transition-colors duration-200"
+                                                class="select-elemento block w-full border-green-300 dark:border-green-600 dark:bg-green-800 dark:text-green-200 rounded-lg shadow-sm focus:ring-green-500 focus:border-green-500 transition-colors duration-200"
                                                 data-placeholder="Seleccionar elementos relacionados">
                                                 @foreach($elementosPublicados as $elemento)
                                                 <option
@@ -1574,6 +1574,7 @@
         }
 
         $(document).ready(initSelect2Base);
+        $(document).ready(() => $('select.select-elemento').each((_, el) => window.initSelectElemento(el)));
     </script>
 
     <!-- Filtrado de puestos relacionados -->

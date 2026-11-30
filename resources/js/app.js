@@ -24,6 +24,25 @@ import flatpickr from 'flatpickr';
 // Import Select2
 import select2 from 'select2';
 import 'select2/dist/css/select2.min.css';
+import 'select2-tailwindcss-theme/dist/select2-tailwindcss-theme-plain.min.css';
+
+// Select con buscador (tema Tailwind) que solo muestra los primeros 5 resultados
+window.initSelectElemento = function(el) {
+  const $el = $(el);
+  if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
+  $el.select2({
+    theme: 'tailwindcss-3',
+    width: '100%',
+    placeholder: $el.data('placeholder') || 'Buscar elemento',
+    allowClear: true,
+    closeOnSelect: !$el.prop('multiple'),
+    sorter: (data) => data.slice(0, 5),
+    language: {
+      noResults: () => 'No se encontraron resultados',
+      searching: () => 'Buscando...'
+    }
+  });
+};
 
 // Initialize Select2 function
 window.initSelect2 = function() {
